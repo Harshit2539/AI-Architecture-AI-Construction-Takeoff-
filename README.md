@@ -1,100 +1,81 @@
-# AI-Construction Takeoff Platform
+# AI Construction Takeoff
 
-An enterprise-grade Document Management System powered by AI-based detection, automated data extraction, and a modular microservice-ready architecture.
+Upload a floor plan PDF, let a segmentation model find its regions, then click a region to get its area. The application around the model covers accounts, companies, teams, projects and bills of quantities (BOQ).
 
----
+## How it works
 
-## 🚀 Architecture Overview
+1. The React app uploads a PDF to the Node.js API.
+2. The Python service renders each page at 300 DPI and runs a YOLOv8 segmentation model on it.
+3. Each region's pixel area is converted to square metres using the page DPI and the drawing scale.
+4. Results are cached per page, so clicking the drawing returns the matching region without running the model again.
 
-This project is a multi-stack monorepo containing four key modules:
+## Tech stack
 
-### **1. Frontend (React)**
-- Built with Vite/React
-- Modern UI for document upload, annotation visualization, and result dashboards
+| Part | Technology |
+| --- | --- |
+| `frontend/` | React, Vite, Tailwind CSS, Redux Toolkit, Apryse (PDFTron) WebViewer |
+| `backend/` | Node.js, Express, MongoDB with Mongoose, JWT, Multer |
+| `python/` | FastAPI, Ultralytics YOLO, OpenCV, PyMuPDF, Shapely, EasyOCR |
+| `training/` | YOLOv8 segmentation training, LabelMe conversion and dataset scripts |
 
-### **2. Backend (Node.js + MongoDB)**
-- REST APIs for authentication, project management, file handling
-- MongoDB for storing hierarchy metadata, ML outputs, and document structures
-- Supports scalable microservice integration
+## Setup
 
-### **3. Python AI Engine**
-- Runs detection models (YOLO / custom CNN / OCR)
-- Performs classification, area extraction, structure mapping
-- Acts as an inference microservice
+You need Node.js, Python 3, MongoDB and [Poppler](https://poppler.freedesktop.org/) (used by `pdf2image`).
 
-### **4. Training Pipeline**
-- Annotation datasets
-- Model training scripts
-- Versioned experiments
-- Outputs model weights (ignored via .gitignore)
+**Frontend**
 
----
-
-## 📁 Directory Structure
-
-project-root/
-│── frontend/ # User interface
-│── backend/ # Node.js API + MongoDB
-│── python/ # AI engine for inference
-│── training/ # ML training pipeline
-│── README.md
-│── .gitignore
-
-
----
-
-## 🛠️ Tech Stack
-
-- **Frontend:** React, Tailwind, Vite
-- **Backend:** Node.js, Express, MongoDB
-- **AI Engine:** Python, YOLO, OpenCV, FastAPI (optional)
-- **Training:** PyTorch / TensorFlow, annotation datasets
-
----
-
-## 📦 Setup & Installation
-
-### **Frontend**
+```bash
 cd frontend
 npm install
-npm run dev
+npm start
+```
 
+Set `VITE_API_URL` and `VITE_PYTHON_API_URL` in `frontend/.env`.
 
+**Backend**
 
-### **Backend**
+```bash
 cd backend
 npm install
-npm start
+npm run dev
+```
 
+Set `MONGO_URI`, `JWT_SECRET`, `PYTHON_API` and `FRONTEND_URL` in `backend/.env`. Password reset email also needs `USE_SMTP`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS`.
 
-### **Python AI Service**
+**Python service**
+
+```bash
 cd python
-pip install -r requirements.txt
-python main.py
+pip install fastapi uvicorn python-multipart ultralytics opencv-python-headless pymupdf pdf2image shapely easyocr pillow numpy
+python main.py    # http://127.0.0.1:8000
+```
 
+Place trained weights at `python/best.pt`.
 
-### **Training**
+**Training**
+
+```bash
 cd training
+pip install -r requirements.txt
 python train.py
+```
 
+Update the dataset paths in `data.yaml` first. The classes are `door`, `window` and `zone`.
 
----
+## Python API
 
-## 🚀 Deployment Ready
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/ml-analyze-areas/` | Detect regions in a PDF and calculate their areas |
+| `POST` | `/match-click/` | Return the region at, or nearest to, a clicked point |
+| `GET` | `/` | Service status and whether the model is loaded |
 
-- Modular for microservices
-- Scalable for CI/CD pipelines
-- AI models isolated from codebase
-- Clean git structure using ignore rules
+## Current limitations
 
----
+- The Mongoose files in `backend/models/` are not in the repository because `.gitignore` excludes every `models/` folder. The backend cannot start from a fresh clone without them.
+- `backend/routes/boqRoutes.js` uses `require`, while the rest of the backend uses ES modules.
+- Trained weights are not included.
 
-## 🤝 Contribution
+## Dataset credit
 
-Fork → Branch → Commit → Pull Request.
-
----
-
-## 📜 License
-
-MIT License
+`training/data.yaml` references the [CAD drawings dataset](https://universe.roboflow.com/kovarthan/cad-drawings-6hqfp/dataset/1) by kovarthan on Roboflow Universe.
